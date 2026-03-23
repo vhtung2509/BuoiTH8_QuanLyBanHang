@@ -11,64 +11,106 @@ namespace QuanLyBanHang.Reports
     public partial class frmThongKeDoanhThu : Form
     {
         QLBHDbContext context = new QLBHDbContext();
+
+        // Dùng duy nhất 1 bảng này cho cả Load và Lọc
         QLBHDataSet.DoanhThuDataTable doanhThuDataTable = new QLBHDataSet.DoanhThuDataTable();
 
-        string reportsFolder = Application.StartupPath
-            .Replace("bin\\Debug\\net8.0-windows", "Reports");
+        string reportsFolder = Application.StartupPath.Replace("bin\\Debug\\net8.0-windows", "Reports");
 
         public frmThongKeDoanhThu()
         {
             InitializeComponent();
         }
-
         private void frmThongKeDoanhThu_Load(object sender, EventArgs e)
         {
-            // 1. Lấy dữ liệu (FIX INT16 TẠI ĐÂY)
             var danhSachDoanhThu = context.HoaDon
                 .Select(r => new
                 {
-                    MaHD = (int)r.ID, // 🔥 ép về Int32
-
+                    MaHD = (int)r.ID,
                     NgayLap = r.NgayLap,
-
                     TenKhachHang = r.KhachHang.HoVaTen ?? "",
-
-                    // 🔥 FIX CHÍNH: ép kiểu trong SUM
-                    TongTien = (int)r.HoaDon_ChiTiet
-                        .Sum(ct => (int)(ct.SoLuongBan * ct.DonGiaBan))
+                    TongTien = (int)r.HoaDon_ChiTiet.Sum(ct => (int)(ct.SoLuongBan * ct.DonGiaBan))
                 })
                 .ToList();
 
-            // 2. Đổ vào DataTable
             doanhThuDataTable.Clear();
 
             foreach (var row in danhSachDoanhThu)
             {
                 doanhThuDataTable.AddDoanhThuRow(
-                    Convert.ToInt32(row.MaHD),          //ép lại lần nữa cho chắc
+                    Convert.ToInt32(row.MaHD),
                     row.NgayLap,
                     row.TenKhachHang ?? "",
-                    Convert.ToInt32(row.TongTien)       //ép lại lần nữa
+                    Convert.ToInt32(row.TongTien)
                 );
             }
 
-            // 3. Đổ lên Report
+            ReportDataSource reportDataSource = new ReportDataSource();
+            reportDataSource.Name = "DoanhThu"; // Tên dataset trong file .rdlc
+            reportDataSource.Value = doanhThuDataTable;
+
+            reportViewer.LocalReport.DataSources.Clear();
+            reportViewer.LocalReport.DataSources.Add(reportDataSource);
+
+            reportViewer.LocalReport.ReportPath = Path.Combine(reportsFolder, "rptThongKeDoanhThu.rdlc");
+
+            ReportParameter reportParameter = new ReportParameter("MoTaKetQuaHienThi", "(Tất cả thời gian)");
+            reportViewer.LocalReport.SetParameters(reportParameter);
+
+            reportViewer.SetDisplayMode(DisplayMode.PrintLayout);
+            reportViewer.ZoomMode = ZoomMode.Percent;
+            reportViewer.ZoomPercent = 100;
+
+            reportViewer.RefreshReport();
+        }
+        private void btnLocKetQua_Click(object sender, EventArgs e)
+        {
+            DateTime tuNgay = dtpTuNgay.Value.Date;
+            DateTime denNgay = dtpDenNgay.Value.Date.AddDays(1).AddSeconds(-1);
+
+            // Bê nguyên xi logic lấy dữ liệu bên trên xuống, chỉ chèn thêm lệnh .Where lọc ngày
+            var danhSachDoanhThu = context.HoaDon
+                .Where(r => r.NgayLap >= tuNgay && r.NgayLap <= denNgay)
+                .Select(r => new
+                {
+                    MaHD = (int)r.ID,
+                    NgayLap = r.NgayLap,
+                    TenKhachHang = r.KhachHang.HoVaTen ?? "",
+                    TongTien = (int)r.HoaDon_ChiTiet.Sum(ct => (int)(ct.SoLuongBan * ct.DonGiaBan))
+                }).ToList();
+
+            doanhThuDataTable.Clear();
+            foreach (var row in danhSachDoanhThu)
+            {
+                doanhThuDataTable.AddDoanhThuRow(
+                    Convert.ToInt32(row.MaHD),
+                    row.NgayLap,
+                    row.TenKhachHang ?? "",
+                    Convert.ToInt32(row.TongTien)
+                );
+            }
+
             ReportDataSource reportDataSource = new ReportDataSource();
             reportDataSource.Name = "DoanhThu";
             reportDataSource.Value = doanhThuDataTable;
 
             reportViewer.LocalReport.DataSources.Clear();
             reportViewer.LocalReport.DataSources.Add(reportDataSource);
+            reportViewer.LocalReport.ReportPath = Path.Combine(reportsFolder, "rptThongKeDoanhThu.rdlc");
 
-            reportViewer.LocalReport.ReportPath =
-                Path.Combine(reportsFolder, "rptThongKeDoanhThu.rdlc");
+            ReportParameter reportParameter = new ReportParameter("MoTaKetQuaHienThi", "Từ ngày " + dtpTuNgay.Text + " - Đến ngày: " + dtpDenNgay.Text);
+            reportViewer.LocalReport.SetParameters(reportParameter);
 
-            // 4. Hiển thị
             reportViewer.SetDisplayMode(DisplayMode.PrintLayout);
             reportViewer.ZoomMode = ZoomMode.Percent;
             reportViewer.ZoomPercent = 100;
 
             reportViewer.RefreshReport();
+        }
+
+        private void btnHienTatCa_Click(object sender, EventArgs e)
+        {
+            frmThongKeDoanhThu_Load(sender, e);
         }
     }
 }
